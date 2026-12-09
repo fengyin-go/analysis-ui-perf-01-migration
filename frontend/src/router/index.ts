@@ -23,7 +23,9 @@ const AuditLog = () => import('@/views/audit_log/index.vue')
 const InsightBoard = () => import('@/views/insight_board/index.vue')
 
 const router = createRouter({
-  history: createWebHistory(),
+  // base 与 Vite 的 base 保持一致：生产构建为 /metrics-review/，
+  // 所有懒加载页面与导航链接都会自动带上子目录前缀。
+  history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/', name: 'overview', component: Overview },
     { path: '/metric_factory', name: 'metric_factory', component: MetricFactory },

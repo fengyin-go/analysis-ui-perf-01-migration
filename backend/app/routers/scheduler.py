@@ -18,6 +18,12 @@ LIST_FIELDS = ["任务名称", "DAG流程", "触发条件", "上游依赖", "超
 STATUSES = ["草稿", "运行中", "已完成", "执行失败"]
 
 
+def csv_cell(value: Any) -> str:
+    """CSV 单元格：None 转空串，并对公式前缀做注入转义（与其他模块导出一致）。"""
+    text = "" if value is None else str(value)
+    return "'" + text if text.startswith(("=", "+", "-", "@")) else text
+
+
 @router.get("")
 def get_graph() -> dict[str, Any]:
     """返回节点与边组成的 DAG 图数据。"""

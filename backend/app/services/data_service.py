@@ -48,6 +48,9 @@ class DataServiceService:
         rows = store.rows(MODULE)
         entry = {"id": max((int(row.get("id", 0)) for row in rows), default=0) + 1}
         entry.update({field: values.get(field) for field in LIST_FIELDS})
+        # 保留申请号/回执号等 metrics-review 迁移场景的扩展字段，便于发布时消费回执。
+        for key, value in values.items():
+            entry.setdefault(key, value)
         entry["status"] = STATUS_ORDER[0]
         entry["pending"] = True
         entry["abnormal"] = False
@@ -70,7 +73,38 @@ class DataServiceService:
         entry["abnormal"] = action in NEGATIVE_ACTIONS
         if action == "发布接口":
             entry["绑定报表"] = self._resolve_report(entry.get("数据来源", ""))
+            # 发布接口同时消费报表发布回执（若该接口关联了 DS-42 这类在途申请）。
+            entry["回执消费"] = self._consume_linked_receipt(entry)
         return entry, f"服务接口已{action}"
+
+    def _consume_linked_receipt(self, entry: dict[str, Any]) -> dict[str, Any] | None:
+        """若服务接口关联了报表发布申请，按原申请号幂等消费回执并交付一份结果。"""
+        from app.services.publication import workflow
+
+        application_no = (
+            entry.get("申请号") or entry.get("application_no") or entry.get("applicationId")
+        )
+        if not application_no:
+            source = str(entry.get("数据来源", "") or "")
+            if source:
+                for app in workflow.list_applications():
+                    report = app.get("report") or {}
+                    candidates = {
+                        app.get("application_no"), app.get("report_name"),
+                        app.get("dataset_code"), app.get("dataset_name"),
+                        report.get("report_name"), report.get("data_source"),
+                        str((app.get("original_aggregation") or {}).get("config_name", "")),
+                    }
+                    if source in {str(c) for c in candidates if c}:
+                        application_no = app.get("application_no")
+                        break
+        if not application_no:
+            return None
+        return workflow.consume_receipt({
+            "application_no": application_no,
+            "data_service_id": entry.get("id"),
+            "data_service_name": entry.get("接口名称", ""),
+        })
 
     def _resolve_report(self, source_name: str) -> dict[str, Any] | None:
         """从报表引擎查找已发布报表作为数据来源。"""

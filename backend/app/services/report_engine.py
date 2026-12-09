@@ -48,6 +48,9 @@ class ReportEngineService:
         rows = store.rows(MODULE)
         entry = {"id": max((int(row.get("id", 0)) for row in rows), default=0) + 1}
         entry.update({field: values.get(field) for field in LIST_FIELDS})
+        # 保留申请号等 metrics-review 迁移场景的扩展字段。
+        for key, value in values.items():
+            entry.setdefault(key, value)
         entry["status"] = STATUS_ORDER[0]
         entry["pending"] = True
         entry["abnormal"] = False
